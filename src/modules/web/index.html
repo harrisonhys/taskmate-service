@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7f2">
+  <title>Taskmate — ruang tugasmu</title>
+  <link rel="stylesheet" href="/web/style.css">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="/web/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="/" aria-label="Taskmate beranda"><span class="brand-icon">✓</span> taskmate<span class="brand-dot">.</span></a><div id="account" class="account" hidden><span id="user-name"></span><button class="link-button" id="logout" type="button">Keluar</button></div></header>
+  <main>
+    <section id="login-view" class="login-view">
+      <div class="login-copy"><span class="eyebrow"><span class="dot"></span> LEBIH TENANG, LEBIH TERATUR</span><h1>Ruang untuk<br>semua <em>rencanamu.</em></h1><p>Catat tugas, pantau progres, dan fokus pada hal yang penting. Satu langkah kecil setiap hari.</p><div class="login-box"><strong>Mulai bersama Taskmate</strong><span>Masuk dengan akun Google untuk melanjutkan.</span><div id="google-button"></div><p id="google-status" class="small">Memuat login Google…</p></div></div>
+      <div class="illustration" aria-hidden="true"><div class="ill-top">YOUR SPACE <span>✳</span></div><div class="ill-title">Sedikit demi sedikit,<br><em>jadi selesai.</em></div><div class="ill-card"><span class="check">✓</span><div><strong>Semua lebih terarah</strong><small>Selangkah lebih dekat ke tujuan</small></div><span>↗</span></div><div class="ill-lines"><span></span><span></span><span></span></div><div class="ill-bottom">BUAT RUANG UNTUK HAL PENTING <span>01 / 01</span></div></div>
+    </section>
+    <section id="app-view" class="app-view" hidden>
+      <div class="welcome"><div><span class="eyebrow"><span class="dot"></span> RUANG TUGASMU</span><h1>Halo, <em id="greeting">teman</em> ✳</h1><p>Selangkah demi selangkah, semua bisa selesai.</p></div><button id="open-form" class="primary" type="button">+ Tambah tugas</button></div>
+      <div class="stats" aria-label="Ringkasan tugas"><div><span>SEMUA TUGAS</span><strong id="total">0</strong><small>tugas tercatat</small></div><div><span>PERLU DIKERJAKAN</span><strong id="pending">0</strong><small>selangkah lagi</small></div><div><span>SELESAI</span><strong id="completed">0</strong><small>kerja bagus!</small></div></div>
+      <div class="list-heading"><div><span class="eyebrow">DAFTAR TUGAS</span><h2>Yang perlu dilakukan<span class="brand-dot">.</span></h2></div><label class="filter-label">Tampilkan <select id="filter"><option value="all">Semua tugas</option><option value="pending">Belum selesai</option><option value="completed">Selesai</option></select></label></div>
+      <div id="task-list" class="task-list"></div><p id="empty" class="empty" hidden>Belum ada tugas di sini. Mulai dengan menambahkan tugas baru ✳</p><button id="load-more" class="secondary" type="button" hidden>Muat lebih banyak</button>
+    </section>
+    <p id="message" class="message" role="status" aria-live="polite" hidden></p>
+  </main>
+  <dialog id="task-dialog"><form id="task-form"><div class="dialog-heading"><div><span class="eyebrow">RENCANAKAN HARI INI</span><h2>Tambah tugas<span class="brand-dot">.</span></h2></div><button id="close-form" class="close" type="button" aria-label="Tutup">×</button></div><label>Judul tugas <input name="title" required maxlength="200" placeholder="Apa yang perlu dikerjakan?"></label><label>Mata kuliah <input name="course_name" maxlength="120" placeholder="Opsional"></label><label>Deskripsi <textarea name="description" maxlength="5000" rows="3" placeholder="Tambahkan catatan jika perlu"></textarea></label><div class="form-row"><label>Deadline <input name="due_date" type="date" min="1900-01-01" max="2100-12-31"></label><label>Prioritas <select name="priority"><option value="medium">Sedang</option><option value="high">Tinggi</option><option value="low">Rendah</option></select></label></div><button class="primary" type="submit">Simpan tugas →</button></form></dialog>
+  <footer>© Taskmate <span>UNTUK SETIAP LANGKAH KECILMU ✳</span></footer>
+</body>
+</html>

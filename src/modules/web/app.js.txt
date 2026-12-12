@@ -1,0 +1,56 @@
+'use strict';
+const $ = (selector) => document.querySelector(selector);
+const storageKey = 'taskmate-web-session';
+let session = null;
+let refreshing = null;
+let cursor = null;
+let listVersion = 0;
+try { session = JSON.parse(sessionStorage.getItem(storageKey) || 'null'); } catch { sessionStorage.removeItem(storageKey); }
+function saveSession(value) { session = value; if (value) sessionStorage.setItem(storageKey, JSON.stringify(value)); else sessionStorage.removeItem(storageKey); }
+function message(text) { const el = $('#message'); el.textContent = text; el.hidden = false; clearTimeout(message.timer); message.timer = setTimeout(() => { el.hidden = true; }, 6000); }
+async function request(path, options = {}, retry = true) {
+  const headers = { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(session?.tokens?.access_token ? { Authorization: `Bearer ${session.tokens.access_token}` } : {}) };
+  const res = await fetch(`/api/v1${path}`, { ...options, headers });
+  if (res.status === 401 && retry && session?.tokens?.refresh_token) {
+    if (!refreshing) refreshing = (async () => {
+      const response = await fetch('/api/v1/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: session.tokens.refresh_token }) });
+      if (!response.ok) { if (response.status === 401) { saveSession(null); showLogin(); } throw new Error(response.status === 401 ? 'Sesi berakhir. Silakan masuk kembali.' : 'Tidak dapat memperbarui sesi. Coba lagi.'); }
+      const data = await response.json(); saveSession({ ...session, tokens: data.data.tokens });
+    })().finally(() => { refreshing = null; });
+    await refreshing; return request(path, options, false);
+  }
+  if (!res.ok) { let detail; try { detail = (await res.json()).error?.message; } catch {} throw new Error(detail || 'Terjadi kesalahan. Silakan coba lagi.'); }
+  return res.status === 204 ? null : (await res.json()).data;
+}
+function showLogin() { $('#login-view').hidden = false; $('#app-view').hidden = true; $('#account').hidden = true; }
+function showApp() { $('#login-view').hidden = true; $('#app-view').hidden = false; $('#account').hidden = false; const name = session.user.name || session.user.email || 'teman'; $('#user-name').textContent = name; $('#greeting').textContent = name.split(' ')[0]; }
+async function reload() { const [dashboard] = await Promise.all([request('/dashboard'), loadTasks(true)]); for (const key of ['total', 'pending', 'completed']) $(`#${key}`).textContent = dashboard.summary[key]; }
+function taskElement(task) {
+  const row = document.createElement('div'); row.className = `task${task.is_done ? ' done' : ''}`;
+  const check = document.createElement('input'); check.type = 'checkbox'; check.checked = task.is_done; check.setAttribute('aria-label', `Tandai ${task.title} ${task.is_done ? 'belum selesai' : 'selesai'}`);
+  check.addEventListener('change', async () => { check.disabled = true; try { await request(`/tasks/${task.id}/status`, { method: 'PATCH', body: JSON.stringify({ is_done: check.checked }) }); await reload(); } catch (err) { check.checked = !check.checked; message(err.message); } finally { check.disabled = false; } });
+  const body = document.createElement('div'); body.className = 'task-body'; const title = document.createElement('strong'); title.textContent = task.title; const meta = document.createElement('div'); meta.className = 'task-meta'; meta.textContent = [task.course_name, task.due_date ? `Deadline ${task.due_date}` : null, task.description].filter(Boolean).join(' · '); body.append(title, meta);
+  const priority = document.createElement('span'); priority.className = `priority ${task.priority}`; priority.textContent = { high: 'Tinggi', medium: 'Sedang', low: 'Rendah' }[task.priority]; row.append(check, body, priority); return row;
+}
+async function loadTasks(reset = false) {
+  const version = ++listVersion;
+  const list = $('#task-list'); const filter = $('#filter').value;
+  { const params = new URLSearchParams({ status: filter, limit: '20' }); if (!reset && cursor) params.set('cursor', cursor); const data = await request(`/tasks?${params}`); if (version !== listVersion || filter !== $('#filter').value) return; if (reset) list.replaceChildren(); for (const task of data.items) list.append(taskElement(task)); cursor = data.pagination.next_cursor; $('#load-more').hidden = !data.pagination.has_more; $('#empty').hidden = list.children.length > 0; list.hidden = list.children.length === 0; }
+}
+async function initializeGoogle() {
+  try {
+    const config = await fetch('/web/config').then((r) => { if (!r.ok) throw new Error(); return r.json(); });
+    let attempts = 0; while (!window.google?.accounts?.id && attempts++ < 50) await new Promise((resolve) => setTimeout(resolve, 100));
+    if (!window.google?.accounts?.id) throw new Error();
+    google.accounts.id.initialize({ client_id: config.google_client_id, callback: async ({ credential }) => { try { const data = await request('/auth/google', { method: 'POST', body: JSON.stringify({ id_token: credential, device_name: 'Taskmate Web' }) }, false); saveSession(data); showApp(); await reload(); } catch (err) { message(err.message); } } });
+    google.accounts.id.renderButton($('#google-button'), { theme: 'outline', size: 'large', text: 'signin_with', locale: 'id' }); $('#google-status').hidden = true;
+  } catch { $('#google-status').textContent = 'Login Google tidak dapat dimuat. Periksa koneksi lalu muat ulang halaman.'; }
+}
+$('#open-form').addEventListener('click', () => $('#task-dialog').showModal());
+$('#close-form').addEventListener('click', () => $('#task-dialog').close());
+$('#task-form').addEventListener('submit', async (event) => { event.preventDefault(); const form = event.currentTarget; const values = new FormData(form); const button = form.querySelector('[type=submit]'); button.disabled = true; try { await request('/tasks', { method: 'POST', body: JSON.stringify({ title: values.get('title'), description: values.get('description'), course_name: values.get('course_name'), due_date: values.get('due_date') || null, priority: values.get('priority') }) }); form.reset(); $('#task-dialog').close(); await reload(); message('Tugas berhasil ditambahkan.'); } catch (err) { message(err.message); } finally { button.disabled = false; } });
+$('#filter').addEventListener('change', () => loadTasks(true).catch((err) => message(err.message)));
+$('#load-more').addEventListener('click', () => loadTasks().catch((err) => message(err.message)));
+$('#logout').addEventListener('click', async () => { const token = session?.tokens?.refresh_token; try { if (token) await request('/auth/logout', { method: 'POST', body: JSON.stringify({ refresh_token: token }) }, false); saveSession(null); window.google?.accounts?.id?.disableAutoSelect(); showLogin(); } catch (err) { message(err.message); } });
+initializeGoogle();
+if (session?.tokens?.refresh_token && session?.user) { showApp(); reload().catch((err) => message(err.message)); } else { saveSession(null); showLogin(); }

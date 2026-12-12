@@ -12,6 +12,7 @@ import { DashboardService } from './modules/dashboard/service.ts';
 import { createTaskRouter } from './modules/tasks/routes.ts';
 import { TaskService } from './modules/tasks/service.ts';
 import { AppError } from './shared/errors.ts';
+import { createWebRouter } from './modules/web/routes.ts';
 import { createRateLimiter, ipKey } from './shared/rate-limit.ts';
 import { requestId } from './shared/request-id.ts';
 import { methodNotAllowed } from './shared/validation.ts';
@@ -165,6 +166,7 @@ export function createApp(deps: AppDeps): express.Express {
   api.use(createTaskRouter(new TaskService(deps)));
   api.use(createDashboardRouter(new DashboardService(deps)));
 
+  app.use(createWebRouter(config.googleWebClientId));
   if (config.docsEnabled) app.use(createDocsRouter());
   app.use('/api/v1', api);
   app.use(notFound);
