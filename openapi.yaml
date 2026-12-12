@@ -1,0 +1,507 @@
+openapi: 3.0.3
+info:
+  title: Taskmate API
+  version: 1.0.0
+  description: |
+    Backend Taskmate (Bun + Express + SQLite). Semua response memakai `snake_case`
+    dan memuat `request_id` (juga header `X-Request-ID`). Semua response memakai
+    `Cache-Control: no-store`. Body maksimum 32 KiB, `application/json`.
+servers:
+  - url: /api/v1
+    description: Host yang sama dengan halaman ini
+tags:
+  - name: auth
+  - name: tasks
+  - name: dashboard
+  - name: health
+paths:
+  /auth/google:
+    post:
+      tags: [auth]
+      summary: Login/registrasi dengan Google ID token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GoogleLoginRequest' }
+      responses:
+        '200':
+          description: Login berhasil
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401':
+          description: Token Google tidak valid (`GOOGLE_TOKEN_INVALID`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403': { $ref: '#/components/responses/AccountDisabled' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503':
+          description: Verifikasi Google tidak tersedia (`AUTH_PROVIDER_UNAVAILABLE`) atau database sibuk (`SERVICE_UNAVAILABLE`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /auth/refresh:
+    post:
+      tags: [auth]
+      summary: Rotasi refresh token
+      description: |
+        Refresh token lama langsung tidak berlaku. Memakai ulang token yang sudah
+        dikonsumsi mencabut seluruh sesi (`401 REFRESH_TOKEN_INVALID`). Jangan
+        mengulang otomatis refresh yang hasilnya tidak diketahui.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '200':
+          description: Pasangan token baru
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, request_id]
+                properties:
+                  data:
+                    type: object
+                    required: [tokens]
+                    properties:
+                      tokens: { $ref: '#/components/schemas/Tokens' }
+                  request_id: { type: string, format: uuid }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401':
+          description: Refresh token tidak dikenal/expired/reuse (`REFRESH_TOKEN_INVALID`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403': { $ref: '#/components/responses/AccountDisabled' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/logout:
+    post:
+      tags: [auth]
+      summary: Cabut sesi saat ini (idempotent)
+      description: Tidak memerlukan access token. Token tidak dikenal tetap 204.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshRequest' }
+      responses:
+        '204': { description: Sesi dicabut atau sudah tidak berlaku }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/me:
+    get:
+      tags: [auth]
+      summary: Profil pengguna saat ini
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Profil
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, request_id]
+                properties:
+                  data:
+                    type: object
+                    required: [user]
+                    properties:
+                      user: { $ref: '#/components/schemas/User' }
+                  request_id: { type: string, format: uuid }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AccountDisabled' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /dashboard:
+    get:
+      tags: [dashboard]
+      summary: Ringkasan dan lima tugas terbaru
+      description: Tanpa query parameter. Ringkasan dan daftar dibaca dalam satu snapshot.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Dashboard
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, request_id]
+                properties:
+                  data: { $ref: '#/components/schemas/Dashboard' }
+                  request_id: { type: string, format: uuid }
+              example:
+                data:
+                  summary: { total: 0, pending: 0, completed: 0 }
+                  recent_tasks: []
+                  recent_limit: 5
+                request_id: 887114b9-61a8-466d-a4db-b0de977a116b
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AccountDisabled' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /tasks:
+    get:
+      tags: [tasks]
+      summary: Daftar tugas (keyset pagination, id DESC)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [all, pending, completed], default: all }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: cursor
+          in: query
+          description: Nilai `next_cursor` dari response sebelumnya; harus dipakai dengan `status` yang sama.
+          schema: { type: string, maxLength: 512 }
+      responses:
+        '200':
+          description: Halaman tugas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, request_id]
+                properties:
+                  data:
+                    type: object
+                    required: [items, pagination]
+                    properties:
+                      items:
+                        type: array
+                        items: { $ref: '#/components/schemas/Task' }
+                      pagination: { $ref: '#/components/schemas/Pagination' }
+                  request_id: { type: string, format: uuid }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AccountDisabled' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [tasks]
+      summary: Buat tugas (tidak idempotent)
+      description: Jangan retry otomatis bila hasil tidak diketahui; muat ulang daftar dahulu.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTaskRequest' }
+      responses:
+        '201':
+          description: Tugas dibuat
+          headers:
+            Location:
+              schema: { type: string }
+              example: /api/v1/tasks/42
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AccountDisabled' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /tasks/{id}:
+    get:
+      tags: [tasks]
+      summary: Detail tugas milik sendiri
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      responses:
+        '200':
+          description: Tugas
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AccountDisabled' }
+        '404': { $ref: '#/components/responses/TaskNotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /tasks/{id}/status:
+    patch:
+      tags: [tasks]
+      summary: Set status selesai (idempotent, bukan toggle)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [is_done]
+              additionalProperties: false
+              properties:
+                is_done: { type: boolean }
+      responses:
+        '200':
+          description: Tugas terbaru
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/AccountDisabled' }
+        '404': { $ref: '#/components/responses/TaskNotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /health/live:
+    get:
+      tags: [health]
+      summary: Liveness
+      responses:
+        '200':
+          description: Proses hidup
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [ok] }
+  /health/ready:
+    get:
+      tags: [health]
+      summary: Readiness (skema DB cocok, DB dapat dibaca, tidak shutdown)
+      responses:
+        '200':
+          description: Siap
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [ready] }
+        '503':
+          description: Belum siap
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [unavailable] }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: App access token (HS256, TTL 900 detik) dari /auth/google atau /auth/refresh.
+  parameters:
+    TaskId:
+      name: id
+      in: path
+      required: true
+      description: Integer positif aman JavaScript (maks 9007199254740991).
+      schema: { type: integer, minimum: 1, maximum: 9007199254740991 }
+  responses:
+    ValidationError:
+      description: |
+        `VALIDATION_ERROR`: JSON rusak, tipe/enum/tanggal/cursor salah, field atau query tidak dikenal.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error:
+              code: VALIDATION_ERROR
+              message: Periksa kembali data tugas.
+              details:
+                - { field: title, message: Judul wajib diisi. }
+            request_id: 887114b9-61a8-466d-a4db-b0de977a116b
+    Unauthorized:
+      description: |
+        `UNAUTHENTICATED` (token hilang/invalid, sesi dicabut/berakhir) atau
+        `ACCESS_TOKEN_EXPIRED` (signature valid, exp lewat; refresh satu kali).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    AccountDisabled:
+      description: '`ACCOUNT_DISABLED`'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TaskNotFound:
+      description: '`TASK_NOT_FOUND` (tidak ada atau milik pengguna lain)'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    PayloadTooLarge:
+      description: '`PAYLOAD_TOO_LARGE` (body > 32 KiB)'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    UnsupportedMediaType:
+      description: '`UNSUPPORTED_MEDIA_TYPE` (bukan application/json)'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: '`RATE_LIMITED`'
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [error, request_id]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - VALIDATION_ERROR
+                - GOOGLE_TOKEN_INVALID
+                - ACCESS_TOKEN_EXPIRED
+                - UNAUTHENTICATED
+                - REFRESH_TOKEN_INVALID
+                - ACCOUNT_DISABLED
+                - TASK_NOT_FOUND
+                - NOT_FOUND
+                - METHOD_NOT_ALLOWED
+                - PAYLOAD_TOO_LARGE
+                - UNSUPPORTED_MEDIA_TYPE
+                - RATE_LIMITED
+                - AUTH_PROVIDER_UNAVAILABLE
+                - SERVICE_UNAVAILABLE
+                - INTERNAL_ERROR
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                required: [field, message]
+                properties:
+                  field: { type: string }
+                  message: { type: string }
+        request_id: { type: string, format: uuid }
+    GoogleLoginRequest:
+      type: object
+      required: [id_token]
+      additionalProperties: false
+      properties:
+        id_token: { type: string, minLength: 1, description: Google ID token (maks 16 KiB). }
+        device_name: { type: string, maxLength: 100, nullable: true }
+    RefreshRequest:
+      type: object
+      required: [refresh_token]
+      additionalProperties: false
+      properties:
+        refresh_token:
+          type: string
+          maxLength: 512
+          pattern: '^[A-Za-z0-9_-]+$'
+    User:
+      type: object
+      required: [id, email, email_verified, name, picture_url, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, nullable: true }
+        email_verified: { type: boolean }
+        name: { type: string, nullable: true }
+        picture_url: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+    Tokens:
+      type: object
+      required: [token_type, access_token, expires_in, refresh_token, refresh_expires_at]
+      properties:
+        token_type: { type: string, enum: [Bearer] }
+        access_token: { type: string }
+        expires_in: { type: integer, example: 900 }
+        refresh_token: { type: string }
+        refresh_expires_at:
+          type: string
+          format: date-time
+          description: Batas absolut sesi (30 hari sejak login), tidak sliding.
+    LoginResponse:
+      type: object
+      required: [data, request_id]
+      properties:
+        data:
+          type: object
+          required: [user, tokens, is_new_user]
+          properties:
+            user: { $ref: '#/components/schemas/User' }
+            tokens: { $ref: '#/components/schemas/Tokens' }
+            is_new_user: { type: boolean }
+        request_id: { type: string, format: uuid }
+    Task:
+      type: object
+      required: [id, title, description, course_name, due_date, priority, is_done, completed_at, created_at, updated_at]
+      properties:
+        id: { type: integer, minimum: 1 }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, maxLength: 5000 }
+        course_name: { type: string, nullable: true, maxLength: 120 }
+        due_date: { type: string, format: date, nullable: true, example: '2026-11-30' }
+        priority: { type: string, enum: [high, medium, low] }
+        is_done: { type: boolean }
+        completed_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    TaskResponse:
+      type: object
+      required: [data, request_id]
+      properties:
+        data:
+          type: object
+          required: [task]
+          properties:
+            task: { $ref: '#/components/schemas/Task' }
+        request_id: { type: string, format: uuid }
+    CreateTaskRequest:
+      type: object
+      required: [title, priority]
+      additionalProperties: false
+      description: |
+        Field `id`, `user_id`, `is_done`, `completed_at`, `created_at`, `updated_at`,
+        `dateLabel` ditolak 400. `due_date` harus tanggal kalender nyata, tahun 1900–2100.
+      properties:
+        title: { type: string, description: 'Trim, 1–200 code point, satu baris.' }
+        description: { type: string, nullable: true, description: 'Trim, maks 5.000 code point; newline/tab boleh.' }
+        course_name: { type: string, nullable: true, description: 'Trim, maks 120; kosong menjadi null.' }
+        due_date: { type: string, format: date, nullable: true }
+        priority: { type: string, enum: [high, medium, low] }
+    Pagination:
+      type: object
+      required: [limit, has_more, next_cursor]
+      properties:
+        limit: { type: integer }
+        has_more: { type: boolean }
+        next_cursor: { type: string, nullable: true }
+    Dashboard:
+      type: object
+      required: [summary, recent_tasks, recent_limit]
+      properties:
+        summary:
+          type: object
+          required: [total, pending, completed]
+          properties:
+            total: { type: integer }
+            pending: { type: integer }
+            completed: { type: integer }
+        recent_tasks:
+          type: array
+          maxItems: 5
+          items: { $ref: '#/components/schemas/Task' }
+        recent_limit: { type: integer, example: 5 }

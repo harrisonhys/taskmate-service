@@ -1,0 +1,36 @@
+# Satu replika; database SQLite di volume lokal (jangan NFS, jangan dua instance).
+# Build: BUN_IMAGE / RUNNER_IMAGE dipin dengan digest (amd64).
+services:
+  taskmate-service:
+    build:
+      context: .
+      args:
+        BUN_IMAGE: oven/bun@sha256:9a45ebd9a1e5403177064592e1564791443b1a459356c905d1112e32758dd454
+        RUNNER_IMAGE: gcr.io/distroless/cc-debian12@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f
+    image: taskmate-service:latest
+    container_name: taskmate-service
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:3050:3000"   # loopback only; publikasi lewat Cloudflare Tunnel
+    volumes:
+      - taskmate-data:/data
+      - taskmate-backups:/backups
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  taskmate-data:
+  taskmate-backups:

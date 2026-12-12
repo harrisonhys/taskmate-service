@@ -1,0 +1,29 @@
+{
+  "name": "taskmate-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/cli.ts serve",
+    "start": "bun src/cli.ts serve",
+    "migrate": "bun src/cli.ts migrate",
+    "backup": "bun src/cli.ts backup",
+    "cleanup-sessions": "bun src/cli.ts cleanup-sessions",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "build": "bun build --compile --minify --target=bun-linux-x64-baseline src/cli.ts --outfile dist/taskmate"
+  },
+  "dependencies": {
+    "express": "5.3.0",
+    "google-auth-library": "11.3.4",
+    "helmet": "8.3.0",
+    "jose": "6.2.18",
+    "pino": "10.4.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "@types/express": "5.0.6",
+    "typescript": "7.0.2"
+  }
+}
