@@ -166,7 +166,7 @@ export function createApp(deps: AppDeps): express.Express {
   api.use(createTaskRouter(new TaskService(deps)));
   api.use(createDashboardRouter(new DashboardService(deps)));
 
-  app.use(createWebRouter(config.googleWebClientId));
+  app.use(createWebRouter(config.googleBrowserClientId ?? config.googleWebClientId));
   if (config.docsEnabled) app.use(createDocsRouter());
   app.use('/api/v1', api);
   app.use(notFound);

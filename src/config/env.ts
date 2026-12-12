@@ -25,6 +25,7 @@ const serveSchema = z.object({
   HOST: z.preprocess(blankToUndefined, z.string().default('127.0.0.1')),
   PORT: int(0, 65535, 3000),
   GOOGLE_WEB_CLIENT_ID: str.pipe(z.string().min(1)),
+  GOOGLE_BROWSER_CLIENT_ID: z.preprocess(blankToUndefined, z.string().min(1).optional()),
   JWT_SECRET: str.pipe(
     z.string().refine((s) => new TextEncoder().encode(s).length >= 32, 'minimal 32 byte'),
   ),
@@ -83,6 +84,7 @@ export interface ServeConfig {
   port: number;
   databasePath: string;
   googleWebClientId: string;
+  googleBrowserClientId?: string;
   jwtSecret: string;
   jwtIssuer: string;
   jwtAudience: string;
@@ -104,6 +106,7 @@ export function loadServeConfig(env: Env = process.env): ServeConfig {
     port: e.PORT,
     databasePath: e.DATABASE_PATH,
     googleWebClientId: e.GOOGLE_WEB_CLIENT_ID,
+    googleBrowserClientId: e.GOOGLE_BROWSER_CLIENT_ID,
     jwtSecret: e.JWT_SECRET,
     jwtIssuer: e.JWT_ISSUER,
     jwtAudience: e.JWT_AUDIENCE,

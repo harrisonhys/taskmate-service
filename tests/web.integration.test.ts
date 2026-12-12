@@ -5,7 +5,7 @@ let harness: Harness | undefined;
 afterEach(() => { harness?.close(); harness = undefined; });
 
 test('web app serves its assets, configured Google client and restrictive login policy', async () => {
-  harness = await startHarness({ config: { googleWebClientId: 'web-test-client' } });
+  harness = await startHarness({ config: { googleWebClientId: 'mobile-test-client', googleBrowserClientId: 'web-test-client' } });
   const origin = new URL(harness.baseUrl).origin;
   const page = await fetch(origin);
   expect(page.status).toBe(200);

@@ -46,7 +46,7 @@ export function isProviderFailure(err: unknown): boolean {
 export class GoogleAuthLibraryVerifier implements GoogleVerifier {
   private readonly client = new OAuth2Client();
 
-  constructor(private readonly audience: string) {}
+  constructor(private readonly audience: string | string[]) {}
 
   async verify(idToken: string): Promise<GoogleClaims> {
     try {

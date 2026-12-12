@@ -23,7 +23,7 @@ export async function serve(): Promise<void> {
   const deps: AppDeps = {
     config,
     db,
-    googleVerifier: new GoogleAuthLibraryVerifier(config.googleWebClientId),
+    googleVerifier: new GoogleAuthLibraryVerifier([config.googleWebClientId, ...(config.googleBrowserClientId ? [config.googleBrowserClientId] : [])]),
     clock: () => Date.now(),
     logger,
     state: { shuttingDown: false },

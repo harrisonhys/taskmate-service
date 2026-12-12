@@ -134,10 +134,10 @@ Semua angka berikut diukur di mesin ini, bukan jaminan produksi.
 
 Aplikasi web tersedia di `/` pada server yang sama dengan API. Web menyediakan login Google, ringkasan tugas, pembuatan tugas, filter, dan perubahan status. Token sesi disimpan di `sessionStorage` tab browser; tab baru perlu login lagi.
 
-Untuk menjalankan secara lokal, isi `.env` dengan `GOOGLE_WEB_CLIENT_ID=719232078562-ekb5o8erg8hnd93754nfam2rblla5ni3.apps.googleusercontent.com`, jalankan migrasi dan server seperti di atas, lalu buka `http://localhost:3000`. Client ID yang digunakan halaman web selalu mengikuti konfigurasi server agar sama dengan audience yang diverifikasi API.
+Untuk menjalankan secara lokal, isi `.env` dengan `GOOGLE_WEB_CLIENT_ID=719232078562-ekb5o8erg8hnd93754nfam2rblla5ni3.apps.googleusercontent.com`, jalankan migrasi dan server seperti di atas, lalu buka `http://localhost:3000`. Halaman web memakai `GOOGLE_BROWSER_CLIENT_ID` jika tersedia, atau `GOOGLE_WEB_CLIENT_ID` sebagai fallback. API menerima kedua audience sehingga client mobile yang sudah ada tetap dapat login.
 
 Untuk publikasi di `https://taskmate.nxt.my.id`:
 
 1. Tambahkan `https://taskmate.nxt.my.id` ke **Authorized JavaScript origins** pada OAuth 2.0 Web Client ID di Google Cloud Console. Tambahkan `http://localhost:3000` jika ingin menguji secara lokal. Pastikan OAuth consent screen sudah dikonfigurasi dan akun penguji ditambahkan jika aplikasi masih dalam mode Testing.
-2. Atur `GOOGLE_WEB_CLIENT_ID` di `.env` produksi ke client ID di atas, lalu build dan jalankan ulang service. Konfigurasi contoh Compose memublikasikan service di `127.0.0.1:3050`.
+2. Atur `GOOGLE_BROWSER_CLIENT_ID` di `.env` produksi ke client ID di atas dan pertahankan `GOOGLE_WEB_CLIENT_ID` yang sudah digunakan aplikasi mobile, lalu build dan jalankan ulang service. Konfigurasi contoh Compose memublikasikan service di `127.0.0.1:3050`.
 3. Arahkan DNS dan Cloudflare Tunnel/reverse proxy untuk `taskmate.nxt.my.id` ke `http://127.0.0.1:3050` dan aktifkan HTTPS. Domain, tunnel, dan pengaturan Google Cloud harus dikonfigurasi pada infrastruktur masing-masing.
